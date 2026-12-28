@@ -1,1 +1,1180 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ぷにコスモ - PUNI COSMO</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow: hidden;
+  color: #fff;
+  font-family: "Arial", "Noto Sans JP", sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 20%, #293b70 0%, transparent 55%),
+    linear-gradient(160deg, #10152f, #17112f 60%, #090d20);
+  user-select: none;
+}
+
+button {
+  border: 0;
+  padding: 14px 32px;
+  border-radius: 16px;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+  background: linear-gradient(135deg, #8a72ff, #54c8ed);
+  box-shadow: 0 5px 20px #0005;
+  transition: transform .15s, filter .15s;
+}
+
+button:hover {
+  filter: brightness(1.15);
+  transform: translateY(-2px);
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+.screen {
+  display: none;
+  width: 100%;
+  height: 100vh;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.screen.active {
+  display: flex;
+}
+
+#titleScreen {
+  text-align: center;
+}
+
+.logo {
+  font-size: clamp(42px, 9vw, 82px);
+  font-weight: 900;
+  letter-spacing: .05em;
+  margin-bottom: 5px;
+  color: #fff;
+  text-shadow: 0 0 15px #9c8cff, 0 0 40px #668cff;
+}
+
+.subtitle {
+  color: #b9dfff;
+  letter-spacing: .35em;
+  font-size: 14px;
+  margin-bottom: 30px;
+}
+
+.description {
+  color: #d7d9f5;
+  line-height: 1.8;
+  font-size: 15px;
+  margin-bottom: 24px;
+}
+
+.best-score {
+  margin-top: 24px;
+  color: #ffe5a8;
+}
+
+#gameScreen {
+  padding: 10px;
+  gap: 8px;
+}
+
+.hud {
+  width: min(100%, 900px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: #fff;
+}
+
+.hud-item {
+  background: #ffffff18;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+
+.hud button {
+  padding: 9px 16px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+#gameCanvas {
+  display: block;
+  width: min(100%, 900px);
+  height: min(76vh, 650px);
+  min-height: 260px;
+  background: linear-gradient(180deg, #111b42, #20204c 65%, #171b36);
+  border: 2px solid #ffffff35;
+  border-radius: 18px;
+  box-shadow: 0 0 35px #6177ff25;
+  touch-action: none;
+}
+
+.game-help {
+  color: #c6c9ed;
+  font-size: 12px;
+  text-align: center;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #080b1dc9;
+  padding: 20px;
+}
+
+.overlay.active {
+  display: flex;
+}
+
+.panel {
+  width: min(90%, 380px);
+  padding: 30px;
+  border: 1px solid #ffffff40;
+  border-radius: 22px;
+  text-align: center;
+  background: linear-gradient(145deg, #29366a, #191b42);
+  box-shadow: 0 15px 60px #0008;
+}
+
+.panel h2 {
+  font-size: 30px;
+  margin-top: 0;
+}
+
+.panel p {
+  color: #d9defd;
+  line-height: 1.7;
+}
+
+.panel button {
+  margin-top: 10px;
+  width: 100%;
+}
+
+#resultScreen {
+  text-align: center;
+}
+
+.result-title {
+  font-size: 42px;
+  font-weight: 900;
+  color: #ffe6a5;
+}
+
+.result-time {
+  font-size: 24px;
+  margin: 20px;
+}
+
+.result-message {
+  color: #d8defe;
+  margin-bottom: 25px;
+}
+
+.small-note {
+  font-size: 12px;
+  color: #b7c1ec;
+  margin-top: 15px;
+}
+
+@media (max-height: 550px) {
+  #gameCanvas {
+    height: 65vh;
+  }
+
+  .hud-item {
+    padding: 6px 9px;
+  }
+
+  .game-help {
+    display: none;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<!-- BGM：loop属性で繰り返し再生 -->
+<audio id="bgm" src="./bgm.mp3" loop preload="auto"></audio>
+
+<!-- タイトル画面 -->
+<section id="titleScreen" class="screen active">
+  <div class="logo">ぷにコスモ</div>
+  <div class="subtitle">PUNI COSMO</div>
+
+  <div class="description">
+    宇宙から降ってくる大量のおばけを押し返しながら、<br>
+    午前6時まで生き残ろう！
+  </div>
+
+  <button id="startButton">ゲームスタート</button>
+
+  <div class="best-score">
+    自己ベスト：<span id="titleBest">00:00</span>
+  </div>
+
+  <div class="small-note">
+    PC：← → または A / D で移動、↑ または W で上へ押す<br>
+    スマホ：画面をスワイプして操作
+  </div>
+</section>
+
+<!-- ゲーム画面 -->
+<section id="gameScreen" class="screen">
+  <div class="hud">
+    <div class="hud-item">時刻：<span id="clock">00:00</span></div>
+    <div class="hud-item">回避数：<span id="score">0</span></div>
+    <button id="pauseButton">一時停止</button>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="game-help">
+    ← → / A D：移動　　↑ / W：上へ押す　　ESC：一時停止
+  </div>
+</section>
+
+<!-- 結果画面 -->
+<section id="resultScreen" class="screen">
+  <div class="result-title" id="resultTitle">GAME OVER</div>
+  <div class="result-time" id="resultTime">00:00</div>
+  <div class="result-message" id="resultMessage">
+    もう一度チャレンジしよう！
+  </div>
+  <button id="retryButton">もう一度プレイ</button>
+  <button id="homeButton" style="margin-top:12px">
+    タイトルへ戻る
+  </button>
+</section>
+
+<!-- ポーズ画面 -->
+<div id="pauseOverlay" class="overlay">
+  <div class="panel">
+    <h2>PAUSE</h2>
+    <p>ゲームを一時停止しています。</p>
+    <button id="resumeButton">ゲームに戻る</button>
+    <button id="pauseHomeButton">タイトルへ戻る</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ========================================
+   基本設定
+======================================== */
+
+const GAME_DURATION = 360;
+const PLAYER_HORIZONTAL_SPEED = 130;
+
+const PLAYER_RECOIL_FACTOR = 0.25;
+const MAX_COLLISION_DOWN_SPEED = 120;
+
+const GHOST_MOBILITY = {
+  tiny:   { horizontal: 1.00, vertical: 0.24 },
+  small:  { horizontal: 0.90, vertical: 0.12 },
+  normal: { horizontal: 0.75, vertical: 0.025 },
+  large:  { horizontal: 0.65, vertical: 0.012 },
+  giant:  { horizontal: 0.55, vertical: 0.006 }
+};
+
+const GHOST_TYPES = [
+  { id: "tiny",   radius: 13, weight: 1, color: "#a9f5ff" },
+  { id: "small",  radius: 21, weight: 1.4, color: "#b6b2ff" },
+  { id: "normal", radius: 31, weight: 2.2, color: "#ffb9e7" },
+  { id: "large",  radius: 43, weight: 3.2, color: "#ffc98b" },
+  { id: "giant",  radius: 58, weight: 5, color: "#a5e7bd" }
+];
+
+/* ========================================
+   DOM
+======================================== */
+
+const titleScreen = document.getElementById("titleScreen");
+const gameScreen = document.getElementById("gameScreen");
+const resultScreen = document.getElementById("resultScreen");
+
+const pauseOverlay = document.getElementById("pauseOverlay");
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const bgm = document.getElementById("bgm");
+
+const clockElement = document.getElementById("clock");
+const scoreElement = document.getElementById("score");
+const titleBestElement = document.getElementById("titleBest");
+
+const startButton = document.getElementById("startButton");
+const pauseButton = document.getElementById("pauseButton");
+const resumeButton = document.getElementById("resumeButton");
+const retryButton = document.getElementById("retryButton");
+const homeButton = document.getElementById("homeButton");
+const pauseHomeButton = document.getElementById("pauseHomeButton");
+
+let screenState = "title";
+
+let width = 800;
+let height = 600;
+
+let elapsed = 0;
+let lastTime = 0;
+let spawnTimer = 0;
+let score = 0;
+
+let ghosts = [];
+let stars = [];
+
+let player = null;
+
+let keys = {
+  left: false,
+  right: false,
+  up: false
+};
+
+let pointer = {
+  active: false,
+  x: 0,
+  y: 0,
+  startX: 0,
+  startY: 0,
+  up: false
+};
+
+let animationId = null;
+
+/* ========================================
+   BGM管理
+======================================== */
+
+// ゲーム開始時にBGMを再生する
+function playBGM() {
+  bgm.loop = true;
+  bgm.volume = 0.35;
+
+  const playPromise = bgm.play();
+
+  if (playPromise !== undefined) {
+    playPromise.catch(() => {
+      console.warn(
+        "BGMを再生できませんでした。bgm.mp3の配置や形式を確認してください。"
+      );
+    });
+  }
+}
+
+// BGMを一時停止する
+function pauseBGM() {
+  bgm.pause();
+}
+
+// BGMを停止して最初に戻す
+function stopBGM() {
+  bgm.pause();
+  bgm.currentTime = 0;
+}
+
+/* ========================================
+   画面切り替え
+======================================== */
+
+function showScreen(name) {
+  titleScreen.classList.remove("active");
+  gameScreen.classList.remove("active");
+  resultScreen.classList.remove("active");
+
+  if (name === "title") {
+    titleScreen.classList.add("active");
+  }
+
+  if (name === "game") {
+    gameScreen.classList.add("active");
+  }
+
+  if (name === "result") {
+    resultScreen.classList.add("active");
+  }
+}
+
+function formatTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+
+  return (
+    String(minutes).padStart(2, "0") +
+    ":" +
+    String(secs).padStart(2, "0")
+  );
+}
+
+function getBestScore() {
+  return Number(localStorage.getItem("punicosmo_best") || 0);
+}
+
+function updateBestScore() {
+  const best = getBestScore();
+  titleBestElement.textContent = formatTime(best);
+}
+
+updateBestScore();
+
+/* ========================================
+   キャンバスサイズ
+======================================== */
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  width = rect.width;
+  height = rect.height;
+
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (player) {
+    player.x = Math.max(player.r, Math.min(width - player.r, player.x));
+    player.y = Math.min(height - player.r, player.y);
+  }
+}
+
+window.addEventListener("resize", resizeCanvas);
+
+/* ========================================
+   初期化
+======================================== */
+
+function createStars() {
+  stars = [];
+
+  for (let i = 0; i < 75; i++) {
+    stars.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      size: Math.random() * 2 + 0.5,
+      alpha: Math.random() * 0.6 + 0.2
+    });
+  }
+}
+
+function resetGame() {
+  elapsed = 0;
+  spawnTimer = 0;
+  score = 0;
+  ghosts = [];
+
+  keys.left = false;
+  keys.right = false;
+  keys.up = false;
+
+  pointer.active = false;
+  pointer.up = false;
+
+  player = {
+    x: width / 2,
+    y: height * 0.62,
+    vx: 0,
+    vy: 0,
+    r: 19
+  };
+
+  createStars();
+
+  clockElement.textContent = "00:00";
+  scoreElement.textContent = "0";
+}
+
+/* ========================================
+   ゲーム開始
+======================================== */
+
+function startGame() {
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  stopBGM();
+
+  screenState = "playing";
+
+  showScreen("game");
+
+  resizeCanvas();
+  resetGame();
+
+  // ゲーム開始のユーザー操作をきっかけにBGMを再生
+  playBGM();
+
+  lastTime = performance.now();
+
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+/* ========================================
+   ポーズ・再開
+======================================== */
+
+function pauseGame() {
+  if (screenState !== "playing") return;
+
+  screenState = "paused";
+
+  pauseOverlay.classList.add("active");
+
+  // ポーズ中はBGMを停止
+  pauseBGM();
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+}
+
+function resumeGame() {
+  if (screenState !== "paused") return;
+
+  screenState = "playing";
+
+  pauseOverlay.classList.remove("active");
+
+  // 再開時は続きからBGMを再生
+  playBGM();
+
+  lastTime = performance.now();
+
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+/* ========================================
+   ゲーム終了
+======================================== */
+
+function finishGame(win) {
+  if (screenState !== "playing") return;
+
+  screenState = "result";
+
+  // ゲーム終了時はBGMを停止して先頭に戻す
+  stopBGM();
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  const survived = Math.floor(elapsed);
+  const best = getBestScore();
+
+  if (survived > best) {
+    localStorage.setItem("punicosmo_best", survived);
+  }
+
+  document.getElementById("resultTitle").textContent =
+    win ? "CLEAR!" : "GAME OVER";
+
+  document.getElementById("resultTime").textContent =
+    formatTime(survived);
+
+  document.getElementById("resultMessage").textContent =
+    win
+      ? "午前6時まで生き残った！おめでとう！"
+      : "おばけたちに押し負けてしまった……。もう一度挑戦しよう！";
+
+  showScreen("result");
+  updateBestScore();
+}
+
+/* ========================================
+   おばけ生成
+======================================== */
+
+function getGhostSpeedMultiplier(time) {
+  return 1 + Math.min(0.8, (time / GAME_DURATION) * 0.8);
+}
+
+function chooseGhostType() {
+  const r = Math.random();
+
+  if (r < 0.18) return GHOST_TYPES[0];
+  if (r < 0.39) return GHOST_TYPES[1];
+  if (r < 0.72) return GHOST_TYPES[2];
+  if (r < 0.91) return GHOST_TYPES[3];
+
+  return GHOST_TYPES[4];
+}
+
+function spawnGhost() {
+  const type = chooseGhostType();
+
+  const x = type.radius +
+    Math.random() * Math.max(1, width - type.radius * 2);
+
+  ghosts.push({
+    id: type.id,
+    x,
+    y: -type.radius - 5,
+    vx: (Math.random() - 0.5) * 35,
+    vy: 20 + Math.random() * 35,
+    r: type.radius,
+    weight: type.weight,
+    color: type.color,
+    mobility: GHOST_MOBILITY[type.id],
+    wobble: Math.random() * Math.PI * 2
+  });
+}
+
+/* ========================================
+   物理演算
+======================================== */
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function resolveGhostCollisions() {
+  for (let i = 0; i < ghosts.length; i++) {
+    for (let j = i + 1; j < ghosts.length; j++) {
+      const a = ghosts[i];
+      const b = ghosts[j];
+
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+
+      const distance = Math.sqrt(dx * dx + dy * dy) || 0.001;
+      const minDistance = a.r + b.r;
+
+      if (distance >= minDistance) continue;
+
+      const nx = dx / distance;
+      const ny = dy / distance;
+      const overlap = minDistance - distance;
+
+      const totalWeight = a.weight + b.weight;
+
+      a.x -= nx * overlap * (b.weight / totalWeight);
+      a.y -= ny * overlap * (b.weight / totalWeight);
+
+      b.x += nx * overlap * (a.weight / totalWeight);
+      b.y += ny * overlap * (a.weight / totalWeight);
+
+      const relativeVX = b.vx - a.vx;
+      const relativeVY = b.vy - a.vy;
+
+      const velocityAlongNormal =
+        relativeVX * nx + relativeVY * ny;
+
+      if (velocityAlongNormal < 0) {
+        const impulse = -velocityAlongNormal * 0.28;
+
+        a.vx -= nx * impulse * b.mobility.horizontal;
+        a.vy -= ny * impulse * a.mobility.vertical;
+
+        b.vx += nx * impulse * a.mobility.horizontal;
+        b.vy += ny * impulse * b.mobility.vertical;
+      }
+    }
+  }
+}
+
+function resolvePlayerCollision() {
+  for (const ghost of ghosts) {
+    const dx = ghost.x - player.x;
+    const dy = ghost.y - player.y;
+
+    const distance = Math.sqrt(dx * dx + dy * dy) || 0.001;
+    const minDistance = ghost.r + player.r;
+
+    if (distance >= minDistance) continue;
+
+    const nx = dx / distance;
+    const ny = dy / distance;
+    const overlap = minDistance - distance;
+
+    const invGX = 1 / Math.max(1, ghost.weight);
+    const invGY = 1 / Math.max(1, ghost.weight);
+    const invPlayer = 1;
+
+    const totalInv = invGX + invPlayer;
+
+    ghost.x += nx * overlap * (invPlayer / totalInv);
+    ghost.y += ny * overlap * (invPlayer / totalInv);
+
+    player.x -= nx * overlap * (invGX / totalInv);
+    player.y -= ny * overlap * (invGY / totalInv);
+
+    // プレイヤーへの反動を小さくする
+    const impact = Math.max(0, ghost.vy) * PLAYER_RECOIL_FACTOR;
+
+    player.vy += impact * ghost.mobility.vertical;
+
+    // 押されたときの下方向の速度を制限
+    player.vy = Math.min(
+      player.vy,
+      MAX_COLLISION_DOWN_SPEED
+    );
+
+    // 横方向の移動は操作入力を優先する
+    ghost.vx += nx * 30 * ghost.mobility.horizontal;
+
+    // 小型・小さめのおばけは上方向に動きやすい
+    if (keys.up || pointer.up) {
+      ghost.vy -= 80 * ghost.mobility.vertical;
+    }
+  }
+}
+
+/* ========================================
+   更新処理
+======================================== */
+
+function update(dt) {
+  elapsed += dt;
+
+  if (elapsed >= GAME_DURATION) {
+    elapsed = GAME_DURATION;
+    finishGame(true);
+    return;
+  }
+
+  const speedMultiplier = getGhostSpeedMultiplier(elapsed);
+
+  // おばけの出現間隔
+  const spawnInterval = Math.max(
+    0.55,
+    1.5 - elapsed / GAME_DURATION * 0.65
+  );
+
+  spawnTimer += dt;
+
+  while (spawnTimer >= spawnInterval) {
+    spawnTimer -= spawnInterval;
+    spawnGhost();
+  }
+
+  // プレイヤー横移動
+  let direction = 0;
+
+  if (keys.left) direction -= 1;
+  if (keys.right) direction += 1;
+
+  if (pointer.active) {
+    const difference = pointer.x - player.x;
+
+    if (Math.abs(difference) > 12) {
+      direction = Math.sign(difference);
+    } else {
+      direction = 0;
+    }
+  }
+
+  // 加速なし：入力中は一定速度、入力がなければ停止
+  player.vx = direction * PLAYER_HORIZONTAL_SPEED;
+
+  player.x += player.vx * dt;
+
+  // 上方向への操作
+  if (keys.up || pointer.up) {
+    player.vy -= 80 * dt;
+  }
+
+  // プレイヤーの縦方向速度
+  player.vy *= Math.pow(0.98, dt * 60);
+  player.vy = clamp(player.vy, -100, 680);
+
+  player.y += player.vy * dt;
+
+  // 画面の左右端のみで制限
+  player.x = clamp(
+    player.x,
+    player.r,
+    width - player.r
+  );
+
+  if (player.y < player.r) {
+    player.y = player.r;
+    player.vy = Math.max(0, player.vy);
+  }
+
+  // おばけの更新
+  for (const ghost of ghosts) {
+    ghost.wobble += dt * 2;
+
+    ghost.vy += 135 * dt * speedMultiplier;
+
+    ghost.vx *= Math.pow(0.985, dt * 60);
+
+    ghost.vy = clamp(ghost.vy, -100, 450);
+
+    ghost.x += ghost.vx * dt;
+    ghost.y += ghost.vy * dt;
+
+    // おばけも画面端でのみ制限
+    if (ghost.x < ghost.r) {
+      ghost.x = ghost.r;
+      ghost.vx = Math.abs(ghost.vx) * 0.3;
+    }
+
+    if (ghost.x > width - ghost.r) {
+      ghost.x = width - ghost.r;
+      ghost.vx = -Math.abs(ghost.vx) * 0.3;
+    }
+  }
+
+  resolveGhostCollisions();
+  resolvePlayerCollision();
+
+  // 画面外に出たおばけを削除
+  const before = ghosts.length;
+
+  ghosts = ghosts.filter(ghost => {
+    return ghost.y < height + ghost.r + 100;
+  });
+
+  score += before - ghosts.length;
+
+  // プレイヤーが下まで押し出されたらゲームオーバー
+  if (player.y - player.r > height) {
+    finishGame(false);
+    return;
+  }
+
+  clockElement.textContent = formatTime(elapsed / GAME_DURATION * 360);
+  scoreElement.textContent = String(score);
+}
+
+/* ========================================
+   描画
+======================================== */
+
+function drawBackground() {
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+
+  gradient.addColorStop(0, "#101a43");
+  gradient.addColorStop(0.65, "#24204f");
+  gradient.addColorStop(1, "#171a38");
+
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  for (const star of stars) {
+    ctx.globalAlpha = star.alpha;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+function drawGhost(ghost) {
+  const wobble = Math.sin(ghost.wobble) * 2;
+
+  ctx.save();
+  ctx.translate(ghost.x, ghost.y + wobble);
+
+  // ほんのり光る
+  ctx.shadowColor = ghost.color;
+  ctx.shadowBlur = 15;
+
+  ctx.fillStyle = ghost.color;
+
+  ctx.beginPath();
+  ctx.arc(0, 0, ghost.r, Math.PI, 0);
+
+  ctx.lineTo(ghost.r, ghost.r * 0.55);
+
+  ctx.quadraticCurveTo(
+    ghost.r * 0.65,
+    ghost.r * 0.35,
+    ghost.r * 0.35,
+    ghost.r * 0.65
+  );
+
+  ctx.quadraticCurveTo(
+    0,
+    ghost.r * 0.9,
+    -ghost.r * 0.35,
+    ghost.r * 0.65
+  );
+
+  ctx.quadraticCurveTo(
+    -ghost.r * 0.65,
+    ghost.r * 0.35,
+    -ghost.r,
+    ghost.r * 0.55
+  );
+
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+
+  // 目
+  ctx.fillStyle = "#30345e";
+
+  const eyeSize = Math.max(2, ghost.r * 0.09);
+
+  ctx.beginPath();
+  ctx.arc(-ghost.r * 0.3, -ghost.r * 0.05, eyeSize, 0, Math.PI * 2);
+  ctx.arc(ghost.r * 0.3, -ghost.r * 0.05, eyeSize, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ほっぺ
+  ctx.fillStyle = "#ff9bc8";
+
+  ctx.beginPath();
+  ctx.arc(-ghost.r * 0.52, ghost.r * 0.2, ghost.r * 0.1, 0, Math.PI * 2);
+  ctx.arc(ghost.r * 0.52, ghost.r * 0.2, ghost.r * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  ctx.shadowColor = "#fff2a8";
+  ctx.shadowBlur = 18;
+
+  ctx.fillStyle = "#fff0a4";
+
+  ctx.beginPath();
+  ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "#34405d";
+
+  ctx.beginPath();
+  ctx.arc(-6, -3, 2.5, 0, Math.PI * 2);
+  ctx.arc(6, -3, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#34405d";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.arc(0, 4, 5, 0.1, Math.PI - 0.1);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function draw() {
+  drawBackground();
+
+  for (const ghost of ghosts) {
+    drawGhost(ghost);
+  }
+
+  if (player) {
+    drawPlayer();
+  }
+}
+
+/* ========================================
+   メインループ
+======================================== */
+
+function gameLoop(now) {
+  if (screenState !== "playing") return;
+
+  const dt = Math.min((now - lastTime) / 1000, 0.04);
+  lastTime = now;
+
+  update(dt);
+  draw();
+
+  if (screenState === "playing") {
+    animationId = requestAnimationFrame(gameLoop);
+  }
+}
+
+/* ========================================
+   キーボード操作
+======================================== */
+
+window.addEventListener("keydown", event => {
+  if (
+    ["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)
+  ) {
+    event.preventDefault();
+  }
+
+  if (event.key === "Escape") {
+    if (screenState === "playing") {
+      pauseGame();
+    } else if (screenState === "paused") {
+      resumeGame();
+    }
+    return;
+  }
+
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+    keys.left = true;
+  }
+
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+    keys.right = true;
+  }
+
+  if (event.key === "ArrowUp" || event.key.toLowerCase() === "w") {
+    keys.up = true;
+  }
+});
+
+window.addEventListener("keyup", event => {
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+    keys.left = false;
+  }
+
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+    keys.right = false;
+  }
+
+  if (event.key === "ArrowUp" || event.key.toLowerCase() === "w") {
+    keys.up = false;
+  }
+});
+
+window.addEventListener("blur", () => {
+  if (screenState === "playing") {
+    pauseGame();
+  }
+});
+
+/* ========================================
+   スマホ操作
+======================================== */
+
+canvas.addEventListener("pointerdown", event => {
+  if (screenState !== "playing") return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  pointer.active = true;
+
+  pointer.x = event.clientX - rect.left;
+  pointer.y = event.clientY - rect.top;
+
+  pointer.startX = pointer.x;
+  pointer.startY = pointer.y;
+
+  pointer.up = false;
+
+  canvas.setPointerCapture(event.pointerId);
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!pointer.active) return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  pointer.x = event.clientX - rect.left;
+  pointer.y = event.clientY - rect.top;
+
+  const dy = pointer.y - pointer.startY;
+
+  if (dy < -25) {
+    pointer.up = true;
+  }
+});
+
+function stopPointer() {
+  pointer.active = false;
+  pointer.up = false;
+}
+
+canvas.addEventListener("pointerup", stopPointer);
+canvas.addEventListener("pointercancel", stopPointer);
+canvas.addEventListener("lostpointercapture", stopPointer);
+
+/* ========================================
+   ボタンイベント
+======================================== */
+
+startButton.addEventListener("click", startGame);
+
+pauseButton.addEventListener("click", pauseGame);
+
+resumeButton.addEventListener("click", resumeGame);
+
+retryButton.addEventListener("click", startGame);
+
+homeButton.addEventListener("click", () => {
+  stopBGM();
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  screenState = "title";
+  pauseOverlay.classList.remove("active");
+
+  showScreen("title");
+  updateBestScore();
+});
+
+pauseHomeButton.addEventListener("click", () => {
+  stopBGM();
+
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  screenState = "title";
+  pauseOverlay.classList.remove("active");
+
+  showScreen("title");
+  updateBestScore();
+});
+
+/* ========================================
+   初回準備
+======================================== */
+
+resizeCanvas();
+createStars();
+
+</script>
+</body>
+</html>
