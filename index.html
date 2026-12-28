@@ -465,6 +465,7 @@ canvas{display:block}
 </head>
 
 <body>
+<audio id="gameBgm" src="./bgm.mp3" preload="auto" loop></audio>
 <div class="app">
 
   <div class="topline">
@@ -628,6 +629,34 @@ canvas{display:block}
 'use strict';
 
 const $ = id => document.getElementById(id);
+const bgm = $('gameBgm');
+
+/* BGM control: loop during play, pause/resume with the game */
+function playBGM(fromBeginning=false) {
+  if(!bgm) return;
+
+  bgm.loop=true;
+  if(fromBeginning) {
+    try { bgm.currentTime=0; } catch(e) {}
+  }
+
+  const playPromise=bgm.play();
+  if(playPromise&&typeof playPromise.catch==='function') {
+    playPromise.catch(error=>{
+      console.warn('BGMを再生できませんでした。bgm.mp3の配置や形式を確認してください。',error);
+    });
+  }
+}
+
+function pauseBGM() {
+  if(bgm) bgm.pause();
+}
+
+function stopBGM() {
+  if(!bgm) return;
+  bgm.pause();
+  try { bgm.currentTime=0; } catch(e) {}
+}
 
 const GAME_LENGTH = 360;
 const BEST_KEY = 'cosmicWispPersonalBest_v3';
@@ -1720,6 +1749,9 @@ function resolvePlayerCollision(p,gh) {
 --------------------------------- */
 
 function startGame() {
+  stopBGM();
+  playBGM(true);
+
   game=null;
   keys.clear();
   stopDrag();
@@ -2131,6 +2163,7 @@ function finish(clear) {
   if(!game||game.ended) return;
 
   game.ended=true;
+  stopBGM();
 
   const time=Math.min(
     GAME_LENGTH,
@@ -2183,6 +2216,7 @@ function pause() {
   if(!game||game.ended||game.paused) return;
 
   game.paused=true;
+  pauseBGM();
 
   $('pauseOverlay').classList.add('show');
 }
@@ -2192,6 +2226,7 @@ function resume() {
   if(!game||!game.paused) return;
 
   game.paused=false;
+  playBGM(false);
 
   $('pauseOverlay').classList.remove('show');
 
@@ -2384,6 +2419,7 @@ $('resumeBtn').addEventListener(
 $('quitBtn').addEventListener(
   'click',
   ()=>{
+    stopBGM();
     game=null;
     keys.clear();
     stopDrag();
@@ -2399,6 +2435,7 @@ $('againBtn').addEventListener(
 $('homeBtn').addEventListener(
   'click',
   ()=>{
+    stopBGM();
     game=null;
     keys.clear();
     stopDrag();
