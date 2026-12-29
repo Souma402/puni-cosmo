@@ -1,11 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#080b22">
-<title>ぷにコスモ V1.0.0</title>
+<title>ぷにコスモ V1.1.0</title>
 
 <style>
 :root{
@@ -283,8 +282,8 @@ canvas{display:block}
 }
 
 .gameFrame{
-  height:min(67svh,690px);
-  min-height:410px;
+  height:min(78svh,780px);
+  min-height:470px;
   position:relative;
   overflow:hidden;
   border:1px solid #92aeff55;
@@ -456,7 +455,7 @@ canvas{display:block}
 @media(max-width:420px){
   .app{padding:13px 11px 22px}
   .preview{height:205px}
-  .gameFrame{height:66svh;min-height:390px}
+  .gameFrame{height:76svh;min-height:430px}
   .stat strong{font-size:20px}
   .howto{gap:7px}
   .how{padding:9px;font-size:10px}
@@ -1023,16 +1022,32 @@ function roundedRect(ctx,x,y,w,h,r) {
 
 
 function drawGhost(ctx,g,t) {
-  const colors=
-    GHOST_COLORS[g.kind]||GHOST_COLORS.normal;
+  const colors=g.isBlack
+    ?['#555164','#08070d']
+    :(GHOST_COLORS[g.kind]||GHOST_COLORS.normal);
 
   const r=g.r;
   const x=g.x;
 
-  const y=
-    g.y+Math.sin(t*5+g.phase)*Math.min(2.5,r*.12);
+  /* 黒コスモは上下反転し、まっすぐ落ちる */
+  const y=g.isBlack
+    ?g.y
+    :g.y+Math.sin(t*5+g.phase)*Math.min(2.5,r*.12);
 
   ctx.save();
+
+  if(g.isBlack) {
+    const vanishProgress=g.hit
+      ?1-clamp(g.vanishTimer/.22,0,1)
+      :0;
+    const scale=1-vanishProgress*.88;
+
+    ctx.globalAlpha=1-vanishProgress;
+    ctx.translate(x,y);
+    ctx.rotate(Math.PI);
+    ctx.scale(scale,scale);
+    ctx.translate(-x,-y);
+  }
 
   ctx.shadowColor=colors[0];
   ctx.shadowBlur=Math.max(5,r*.6);
@@ -1086,12 +1101,12 @@ function drawGhost(ctx,g,t) {
   ctx.fill();
 
   ctx.shadowBlur=0;
-  ctx.strokeStyle='#ffffff75';
+  ctx.strokeStyle=g.isBlack?'#aaa4c875':'#ffffff75';
   ctx.lineWidth=Math.max(1,r*.055);
   ctx.stroke();
 
   /* 目 */
-  ctx.fillStyle='#28244e';
+  ctx.fillStyle=g.isBlack?'#d5d0e4':'#28244e';
 
   const eyeY=y-r*.03;
   const eyeGap=r*.34;
@@ -1114,7 +1129,7 @@ function drawGhost(ctx,g,t) {
   ctx.fill();
 
   /* 口 */
-  ctx.strokeStyle='#39255be6';
+  ctx.strokeStyle=g.isBlack?'#c0b9d9':'#39255be6';
   ctx.lineWidth=Math.max(1,r*.055);
 
   ctx.beginPath();
@@ -1122,7 +1137,7 @@ function drawGhost(ctx,g,t) {
   ctx.stroke();
 
   /* ほっぺ */
-  ctx.fillStyle='#ff7ebf80';
+  ctx.fillStyle=g.isBlack?'#9d88bb80':'#ff7ebf80';
 
   ctx.beginPath();
 
@@ -1304,6 +1319,24 @@ const GHOST_STATS={
   giant: {min:29,max:36,mass:8.5,speed:78}
 };
 
+/* 黒コスモの出現・接触設定 */
+const BLACK_COSMO_START_TIME=20;
+const BLACK_COSMO_FIRST_INTERVAL=5;
+const BLACK_COSMO_MIN_INTERVAL=2;
+const BLACK_COSMO_KNOCKBACK=325;
+
+function getBlackCosmoSpawnInterval(elapsed) {
+  const progress=clamp(
+    (elapsed-BLACK_COSMO_START_TIME)/
+    (GAME_LENGTH-BLACK_COSMO_START_TIME),
+    0,
+    1
+  );
+
+  return BLACK_COSMO_FIRST_INTERVAL+
+    (BLACK_COSMO_MIN_INTERVAL-BLACK_COSMO_FIRST_INTERVAL)*progress;
+}
+
 
 /* おばけは画面の左右全体から出現 */
 
@@ -1388,6 +1421,34 @@ function spawnWave() {
 
     spawnGhost(null,x,-rand(15,150));
   }
+}
+
+
+/* 黒コスモは通常のおばけとは別に、真下へ直進する */
+function spawnBlackCosmo() {
+  if(!game) return;
+
+  const g=game;
+  const radius=20;
+  const bounds=getGhostBounds(g,radius);
+  const speedMultiplier=getGhostSpeedMultiplier(g.elapsed);
+
+  g.blackCosmos.push({
+    id:g.nextBlackCosmoId++,
+    isBlack:true,
+    kind:'normal',
+    /* 出現時点のプレイヤーと同じX座標＝必ず真上 */
+    x:clamp(g.player.x,bounds.min,bounds.max),
+    y:-radius-rand(10,45),
+    r:radius,
+    mass:9999,
+    vx:0,
+    /* 通常コスモの最高落下速度の1.5倍 */
+    vy:260*speedMultiplier*1.5,
+    phase:0,
+    hit:false,
+    vanishTimer:.22
+  });
 }
 
 
@@ -1770,6 +1831,9 @@ function startGame() {
 
       ghosts:[],
       nextGhostId:1,
+      blackCosmos:[],
+      nextBlackCosmoId:1,
+      blackCosmoNextSpawn:BLACK_COSMO_START_TIME,
 
       stars:makeStars(130,w,h),
 
@@ -1906,6 +1970,13 @@ function update(dt) {
     g.dripTimer=Math.max(.12,g.dripTimer);
   }
 
+  /* 開始20秒後から黒コスモが出現し、時間とともに間隔が短くなる */
+  if(g.elapsed>=g.blackCosmoNextSpawn) {
+    spawnBlackCosmo();
+    g.blackCosmoNextSpawn=
+      g.elapsed+getBlackCosmoSpawnInterval(g.elapsed);
+  }
+
   /* おばけの物理更新 */
   for(const gh of g.ghosts) {
     /* 時間経過とともに徐々に加速 */
@@ -1936,12 +2007,37 @@ function update(dt) {
     constrainGhostToArea(gh);
   }
 
+  /* 黒コスモは速度を保ったまま真下へ落とす */
+  for(const bc of g.blackCosmos) {
+    if(bc.hit) {
+      bc.vanishTimer-=dt;
+      continue;
+    }
+
+    bc.y+=bc.vy*dt;
+  }
+
   /* おばけ同士の衝突 */
   resolveGhostCollisions();
 
-  /* プレイヤーとおばけの衝突 */
+  /* プレイヤーと通常のおばけの衝突 */
   for(const gh of g.ghosts) {
     resolvePlayerCollision(p,gh);
+  }
+
+  /* 黒コスモに触れると黒コスモは消え、プレイヤーは下へ弾かれる */
+  for(const bc of g.blackCosmos) {
+    if(bc.hit) continue;
+
+    const dx=p.x-bc.x;
+    const dy=p.y-bc.y;
+    const minDist=p.r+bc.r;
+
+    if(dx*dx+dy*dy<minDist*minDist) {
+      bc.hit=true;
+      bc.vanishTimer=.22;
+      p.vy=Math.max(p.vy,BLACK_COSMO_KNOCKBACK);
+    }
   }
 
   /*
@@ -1982,6 +2078,13 @@ function update(dt) {
     gh=>gh.y<g.h+gh.r+5
   );
 
+  /* 黒コスモは接触後の縮小アニメーションが終わったら消す */
+  g.blackCosmos=g.blackCosmos.filter(bc=>
+    bc.hit
+      ?bc.vanishTimer>0
+      :bc.y<g.h+bc.r+5
+  );
+
   g.flash=Math.max(0,g.flash-dt);
 
   if(g.messageTime>0) {
@@ -2012,7 +2115,7 @@ function update(dt) {
 --------------------------------- */
 
 function drawScene(
-  ctx,w,h,t,stars,ghosts,p,flash
+  ctx,w,h,t,stars,ghosts,p,flash,blackCosmos=[]
 ) {
   drawBackground(ctx,w,h,t,stars);
 
@@ -2022,6 +2125,10 @@ function drawScene(
 
   sorted.forEach(gh=>{
     drawGhost(ctx,gh,t);
+  });
+
+  blackCosmos.forEach(bc=>{
+    drawGhost(ctx,bc,t);
   });
 
   drawPlayer(ctx,p,t);
@@ -2084,6 +2191,13 @@ function drawGame() {
       gh.r*=Math.min(sx,sy);
     });
 
+    game.blackCosmos.forEach(bc=>{
+      bc.x*=sx;
+      bc.y*=sy;
+      bc.r*=Math.min(sx,sy);
+      bc.vy*=sy;
+    });
+
     game.w=w;
     game.h=h;
 
@@ -2110,7 +2224,8 @@ function drawGame() {
     game.stars,
     game.ghosts,
     game.player,
-    game.flash
+    game.flash,
+    game.blackCosmos
   );
 }
 
