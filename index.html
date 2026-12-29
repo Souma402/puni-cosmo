@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#080b22">
-<title>ぷにコスモ V1.1.0</title>
+<title>ぷにコスモ v1.2.0</title>
 
 <style>
 :root{
@@ -341,6 +341,96 @@ canvas{display:block}
 
 .overlay.show{display:flex}
 
+/* 期間限定の全画面警戒アラート */
+.warningOverlay{
+  display:none;
+  position:absolute;
+  inset:0;
+  z-index:4;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  overflow:hidden;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 50% 48%,rgba(255,65,105,.35),transparent 58%),
+    rgba(35,4,30,.78);
+  backdrop-filter:blur(3px);
+}
+
+.warningOverlay.show{
+  display:flex;
+  animation:warningFadeIn .25s ease-out both;
+}
+
+.warningOverlay::before,
+.warningOverlay::after{
+  content:"";
+  position:absolute;
+  left:-15%;
+  width:130%;
+  height:3px;
+  background:linear-gradient(90deg,transparent,#ff526f,transparent);
+  box-shadow:0 0 22px #ff315f;
+  animation:warningSweep 1.7s linear infinite;
+}
+
+.warningOverlay::before{top:18%}
+.warningOverlay::after{bottom:18%;animation-delay:.85s}
+
+.warningPanel{
+  position:relative;
+  width:min(100%,520px);
+  padding:28px 16px;
+  border:2px solid rgba(255,116,139,.8);
+  border-radius:26px;
+  background:linear-gradient(145deg,rgba(75,12,48,.86),rgba(23,10,42,.92));
+  text-align:center;
+  box-shadow:0 0 45px rgba(255,47,99,.32),inset 0 0 35px rgba(255,74,113,.12);
+}
+
+.warningCaption{
+  color:#ffc3cf;
+  font-size:clamp(11px,3vw,15px);
+  font-weight:900;
+  letter-spacing:.35em;
+}
+
+.warningTitle{
+  margin:5px 0 8px;
+  color:#fff4f6;
+  font-size:clamp(64px,19vw,124px);
+  line-height:1.05;
+  font-weight:1000;
+  letter-spacing:.12em;
+  text-shadow:0 0 12px #ff315f,0 0 38px #ff315f,0 5px 20px #000;
+  animation:warningPulse .65s ease-in-out infinite alternate;
+}
+
+.warningMessage{
+  margin:0;
+  color:#ffe1e7;
+  font-size:clamp(12px,3.4vw,16px);
+  font-weight:800;
+  letter-spacing:.08em;
+}
+
+@keyframes warningPulse{
+  from{transform:scale(.97);filter:brightness(.9)}
+  to{transform:scale(1.04);filter:brightness(1.3)}
+}
+
+@keyframes warningSweep{
+  from{transform:translateY(-15px) rotate(-8deg);opacity:.35}
+  50%{opacity:1}
+  to{transform:translateY(15px) rotate(8deg);opacity:.35}
+}
+
+@keyframes warningFadeIn{
+  from{opacity:0}
+  to{opacity:1}
+}
+
 .dialog{
   width:min(100%,340px);
   padding:22px;
@@ -549,6 +639,14 @@ canvas{display:block}
 
       <div class="warning">
         おばけの群れを避けて生き残ろう！
+      </div>
+
+      <div id="warningOverlay" class="warningOverlay" role="alert" aria-live="assertive">
+        <div class="warningPanel">
+          <div class="warningCaption">COSMIC ALERT</div>
+          <div class="warningTitle">警戒</div>
+          <p class="warningMessage">黒コスモ接近中！ 周囲を警戒せよ！</p>
+        </div>
       </div>
 
       <div id="pauseOverlay" class="overlay">
@@ -1319,11 +1417,21 @@ const GHOST_STATS={
   giant: {min:29,max:36,mass:8.5,speed:78}
 };
 
+
 /* 黒コスモの出現・接触設定 */
-const BLACK_COSMO_START_TIME=20;
+const BLACK_COSMO_START_TIME=10;
 const BLACK_COSMO_FIRST_INTERVAL=5;
 const BLACK_COSMO_MIN_INTERVAL=2;
+
+/* 前回設定した衝撃の強さを維持 */
 const BLACK_COSMO_KNOCKBACK=325;
+
+/* 30〜50秒の間に一度だけ警戒イベントを開始 */
+const BLACK_COSMO_ALERT_MIN_TIME=30;
+const BLACK_COSMO_ALERT_MAX_TIME=50;
+const BLACK_COSMO_ALERT_DURATION=10;
+const BLACK_COSMO_ALERT_INTERVAL=.35;
+
 
 function getBlackCosmoSpawnInterval(elapsed) {
   const progress=clamp(
@@ -1425,7 +1533,7 @@ function spawnWave() {
 
 
 /* 黒コスモは通常のおばけとは別に、真下へ直進する */
-function spawnBlackCosmo() {
+function spawnBlackCosmo(randomPosition=false) {
   if(!game) return;
 
   const g=game;
@@ -1433,18 +1541,22 @@ function spawnBlackCosmo() {
   const bounds=getGhostBounds(g,radius);
   const speedMultiplier=getGhostSpeedMultiplier(g.elapsed);
 
+  /* 通常時はプレイヤーの真上。警戒中だけランダムなX座標 */
+  const spawnX=randomPosition
+    ?rand(bounds.min,bounds.max)
+    :clamp(g.player.x,bounds.min,bounds.max);
+
   g.blackCosmos.push({
     id:g.nextBlackCosmoId++,
     isBlack:true,
     kind:'normal',
-    /* 出現時点のプレイヤーと同じX座標＝必ず真上 */
-    x:clamp(g.player.x,bounds.min,bounds.max),
+    x:spawnX,
     y:-radius-rand(10,45),
     r:radius,
     mass:9999,
     vx:0,
-    /* 通常コスモの最高落下速度の1.5倍 */
-    vy:260*speedMultiplier*1.5,
+    /* これまでの落下速度の1.5倍 */
+    vy:260*speedMultiplier*2.25,
     phase:0,
     hit:false,
     vanishTimer:.22
@@ -1834,6 +1946,14 @@ function startGame() {
       blackCosmos:[],
       nextBlackCosmoId:1,
       blackCosmoNextSpawn:BLACK_COSMO_START_TIME,
+      blackCosmoAlertTrigger:rand(
+        BLACK_COSMO_ALERT_MIN_TIME,
+        BLACK_COSMO_ALERT_MAX_TIME
+      ),
+      blackCosmoAlertTriggered:false,
+      blackCosmoAlertActive:false,
+      blackCosmoAlertTimer:0,
+      blackCosmoAlertNextSpawn:0,
 
       stars:makeStars(130,w,h),
 
@@ -1869,6 +1989,7 @@ function startGame() {
     $('status').textContent='STAGE 01 · DEEP SPACE';
 
     $('pauseOverlay').classList.remove('show');
+    $('warningOverlay').classList.remove('show');
 
     lastFrame=performance.now();
 
@@ -1970,9 +2091,44 @@ function update(dt) {
     g.dripTimer=Math.max(.12,g.dripTimer);
   }
 
-  /* 開始20秒後から黒コスモが出現し、時間とともに間隔が短くなる */
-  if(g.elapsed>=g.blackCosmoNextSpawn) {
-    spawnBlackCosmo();
+  /* 30〜50秒の間に一度だけ「警戒」イベントを開始 */
+  if(
+    !g.blackCosmoAlertTriggered &&
+    g.elapsed>=g.blackCosmoAlertTrigger
+  ) {
+    g.blackCosmoAlertTriggered=true;
+    g.blackCosmoAlertActive=true;
+    g.blackCosmoAlertTimer=BLACK_COSMO_ALERT_DURATION;
+    g.blackCosmoAlertNextSpawn=0;
+
+    /* 警戒イベント後に通常出現を再開する */
+    g.blackCosmoNextSpawn=
+      g.elapsed+getBlackCosmoSpawnInterval(g.elapsed);
+
+    $('warningOverlay').classList.add('show');
+  }
+
+  if(g.blackCosmoAlertActive) {
+    g.blackCosmoAlertTimer-=dt;
+    g.blackCosmoAlertNextSpawn-=dt;
+
+    /* 警戒中は約0.35秒ごとにランダムな位置へ出現 */
+    if(g.blackCosmoAlertNextSpawn<=0) {
+      spawnBlackCosmo(true);
+      g.blackCosmoAlertNextSpawn=BLACK_COSMO_ALERT_INTERVAL;
+    }
+
+    if(g.blackCosmoAlertTimer<=0) {
+      g.blackCosmoAlertActive=false;
+      $('warningOverlay').classList.remove('show');
+
+      g.blackCosmoNextSpawn=
+        g.elapsed+getBlackCosmoSpawnInterval(g.elapsed);
+    }
+  } else if(g.elapsed>=g.blackCosmoNextSpawn) {
+    /* 通常時は必ずプレイヤーの真上に出現 */
+    spawnBlackCosmo(false);
+
     g.blackCosmoNextSpawn=
       g.elapsed+getBlackCosmoSpawnInterval(g.elapsed);
   }
@@ -2036,6 +2192,8 @@ function update(dt) {
     if(dx*dx+dy*dy<minDist*minDist) {
       bc.hit=true;
       bc.vanishTimer=.22;
+
+      /* 衝撃は前回と同じ強さ */
       p.vy=Math.max(p.vy,BLACK_COSMO_KNOCKBACK);
     }
   }
@@ -2279,6 +2437,7 @@ function finish(clear) {
 
   game.ended=true;
   stopBGM();
+  $('warningOverlay').classList.remove('show');
 
   const time=Math.min(
     GAME_LENGTH,
